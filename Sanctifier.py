@@ -14,16 +14,19 @@ are intended to be used with Windows Vista and above.
 Basically it's a GUI implementation of CLI program `Make Icon From PNGs`_
 made by Mikael Klasson.
 
-Since I appeared to be unable to make it work, the simplest way to overcome
-my personal stupidity was writing my own stupid-friendly GUI.
+Number of channels and bitdepth info writing added to improve compatibility,
+that, in turn, may give potential problems with palette-based PNGs
+(which, in turn, are out of recommended usage scope of this program).
 
 Main advantage of Sanctifier as an icon assembling tool is that it does
 nothing but insert PNG files into Windows ICO skeleton framework.
 It does not resize images, it does not change their color mode,
 it does not remove colors it considers unnecessary, *etc.*; actually
-it does not open images at all. It simply transfers PNG image data "as is"
-into icon file. "As is", in particular, means that the better source
-PNG compression is, the smaller resulting ICO file will be.
+it does not open *images* at all.
+Sanctifier simply transfers PNG image data **"as is"** from one file (PNG)
+into another file (ICO), regardless of potential data meaning.
+"As is", in particular, means that the better source PNG compression is,
+the smaller resulting ICO file will be.
 
 This approach enables you to either make mistakes or, otherwise, be smart
 and use best specialized PNG optimizing software, thus making resulting
@@ -45,7 +48,7 @@ Suggested workflow is as following:
    .. note:: Select **all** the necessary files at once, then
         press *"Open"* button.
         Sanctifier is a simple program and does not support creating projects,
-        selecting files across different folders,
+        selecting files across different folders, saving project properties,
         adding or deleting files later, *etc.*
 
 4. If necessary, change icon images order by changing file order in file list
@@ -53,8 +56,10 @@ Suggested workflow is as following:
    selected item up or down; *Ctrl+I* fully inverts the list order.
 5. Once satisfied with file list order, press *Enter*;
    icon file *"Save as"* dialog will pop up.
-6. If you feel like making one more icon, press *Ctrl+O* to open new file list.
-7. Once finished, don't forget to exit Sanctifier by pressing *Ctrl+Q* or *Ctrl+W*.
+6. On Windows, pressing *F5* will start icon cache update, which is definitely faster
+   than restarting Windows, rebuilding icon cache from the ground up, *etc.*
+7. If you feel like making one more icon, press *Ctrl+O* to open new file list.
+8. Once finished, don't forget to exit Sanctifier by pressing *Ctrl+Q* or *Ctrl+W*.
 
 References
 ----------
@@ -86,7 +91,7 @@ __author__ = 'Ilya Razmanov'
 __copyright__ = '(c) 2026 Ilya Razmanov'
 __credits__ = ['Mikael Klasson', 'Ilya Razmanov']
 __license__ = 'unlicense'
-__version__ = '26.10.26.10'
+__version__ = '27.1.1.3'
 __maintainer__ = 'Ilya Razmanov'
 __email__ = 'ilyarazmanov@gmail.com'
 __status__ = 'Production'
@@ -266,9 +271,21 @@ def Sanctify(event=None) -> None:
             colors_in_palette = 0
             icon_file.write(colors_in_palette.to_bytes(1, byteorder='little'))
             icon_file.write(b'\x00')
-            color_planes = 0
+            color_planes = 0  # any png.color_type but indexed is specialized below
+            bits_per_pixel = 0  # may be 0, 1, or png.bit_depth * color_planes
+            if png.color_type == 0:  # L
+                color_planes = 1
+                bits_per_pixel = png.bit_depth * color_planes
+            if png.color_type == 2:  # RGB
+                color_planes = 3
+                bits_per_pixel = png.bit_depth * color_planes
+            if png.color_type == 4:  # LA
+                color_planes = 2
+                bits_per_pixel = png.bit_depth * color_planes
+            if png.color_type == 6:  # RGBA
+                color_planes = 4
+                bits_per_pixel = png.bit_depth * color_planes
             icon_file.write(color_planes.to_bytes(2, byteorder='little'))
-            bits_per_pixel = 0
             icon_file.write(bits_per_pixel.to_bytes(2, byteorder='little'))
             icon_file.write(png.file_size.to_bytes(4, byteorder='little'))
             icon_file.write(png_data_offset.to_bytes(4, byteorder='little'))
@@ -307,8 +324,8 @@ class Png:
             self.width = int.from_bytes(f.read(4), byteorder='big')
             self.height = int.from_bytes(f.read(4), byteorder='big')
             self.bit_depth = int.from_bytes(f.read(1), byteorder='big')
-            color_type = int.from_bytes(f.read(1), byteorder='big')
-            self.has_palette = color_type == 3
+            self.color_type = int.from_bytes(f.read(1), byteorder='big')
+            self.has_palette = self.color_type == 3
             f.seek(0)
             self.file_data = f.read()
             self.file_size = f.tell()
